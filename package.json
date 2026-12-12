@@ -1,6 +1,6 @@
 {
   "name": "vinoteca",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Stock de vinos y catálogo en PDF, para instalar en cada PC.",
   "author": "Vinoteca",

@@ -41,7 +41,7 @@ export function renderCatalog(input: {
   const pageWidth = mobile ? 390 : 595.28
   const pageHeight = mobile ? 780 : 841.89
   const margin = mobile ? 20 : 40
-  const footerGap = mobile ? 44 : 48
+  const footerGap = mobile ? 62 : 66
   const pageSize = mobile ? ([pageWidth, pageHeight] as [number, number]) : 'A4'
   const width = () => pageWidth - margin * 2
 
@@ -281,23 +281,44 @@ export function renderCatalog(input: {
         doc.page.margins.bottom = 0
         doc.save()
         doc
-          .moveTo(margin, pageHeight - 36)
-          .lineTo(pageWidth - margin, pageHeight - 36)
+          .moveTo(margin, pageHeight - 50)
+          .lineTo(pageWidth - margin, pageHeight - 50)
           .lineWidth(0.6)
           .strokeColor('#E4D9CF')
           .stroke()
         doc.fillColor('#8A7B74').font('sans').fontSize(8)
-        doc.text(safeText(settings.businessName), margin, pageHeight - 26, {
+        doc.text(safeText(settings.businessName), margin, pageHeight - 40, {
           width: width() - 78,
           height: 12,
           lineBreak: false,
           ellipsis: true
         })
-        doc.text(`${index + 1} / ${range.count}`, pageWidth - margin - 70, pageHeight - 26, {
+        doc.text(`${index + 1} / ${range.count}`, pageWidth - margin - 70, pageHeight - 40, {
           width: 70,
           align: 'right',
           height: 12,
           lineBreak: false
+        })
+        const creditY = pageHeight - 26
+        const creditPrefix = 'Desarrollado por '
+        const creditName = 'Jrncarrizo'
+        const prefixWidth = doc.widthOfString(creditPrefix)
+        const nameWidth = doc.widthOfString(creditName)
+        doc.text(creditPrefix, margin, creditY, { lineBreak: false, height: 12 })
+        doc.fillColor('#5C463F').text(creditName, margin + prefixWidth, creditY, {
+          lineBreak: false,
+          height: 12
+        })
+        doc
+          .moveTo(margin + prefixWidth, creditY + 9)
+          .lineTo(margin + prefixWidth + nameWidth, creditY + 9)
+          .lineWidth(0.4)
+          .strokeColor('#5C463F')
+          .stroke()
+        doc.link(margin + prefixWidth, creditY, nameWidth, 10, 'mailto:jrncarrizo@gmail.com')
+        doc.fillColor('#8A7B74').text('  ·  © 2026', margin + prefixWidth + nameWidth, creditY, {
+          lineBreak: false,
+          height: 12
         })
         doc.restore()
       }

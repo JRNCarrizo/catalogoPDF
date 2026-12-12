@@ -288,8 +288,13 @@ export function App() {
           ))}
         </nav>
         <footer className="sidebar-foot">
-          <span>{state.products.length} vinos</span>
-          <span>Versión {state.version}</span>
+          <div className="sidebar-meta">
+            <span>{state.products.length} vinos</span>
+            <span>Versión {state.version}</span>
+          </div>
+          <p className="sidebar-credit">
+            Desarrollado por <a href="mailto:jrncarrizo@gmail.com">Jrncarrizo</a> · © 2026
+          </p>
         </footer>
       </aside>
 

@@ -90,6 +90,11 @@ function createWindow() {
   mainWindow.once('ready-to-show', () => mainWindow?.show())
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (url.startsWith('mailto:')) {
+      event.preventDefault()
+      void shell.openExternal(url)
+      return
+    }
     const devAllowed = !app.isPackaged && (url.startsWith('http://localhost') || url.startsWith('http://127.0.0.1'))
     if (!url.startsWith('file:') && !devAllowed) event.preventDefault()
   })
