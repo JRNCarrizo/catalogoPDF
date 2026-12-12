@@ -64,14 +64,20 @@ function normalizeProduct(raw: Partial<Product> | undefined): Product | null {
     description: clip(raw.description, 600),
     published: raw.published !== false,
     sample: raw.sample === true,
+    imageFile: imageName(raw.imageFile),
     createdAt: clip(raw.createdAt, 40) || now,
     updatedAt: clip(raw.updatedAt, 40) || now
   }
 }
 
+function imageName(value: unknown): string {
+  const base = path.basename(clip(value, 90))
+  return /^[a-zA-Z0-9-]{8,80}\.png$/.test(base) ? base : ''
+}
+
 function sampleProducts(): Product[] {
   const now = new Date().toISOString()
-  const rows: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>[] = [
+  const rows: Omit<Product, 'id' | 'createdAt' | 'updatedAt' | 'imageFile'>[] = [
     {
       name: 'Malbec Reserva',
       winery: 'Bodega del Alto',
@@ -125,7 +131,7 @@ function sampleProducts(): Product[] {
       sample: true
     }
   ]
-  return rows.map((row) => ({ ...row, id: randomUUID(), createdAt: now, updatedAt: now }))
+  return rows.map((row) => ({ ...row, imageFile: '', id: randomUUID(), createdAt: now, updatedAt: now }))
 }
 
 function writeAtomic(file: string, data: FileData) {
@@ -193,6 +199,7 @@ export function openStore(file: string): Store {
         description: input.description,
         published: input.published,
         sample: existing ? input.sample === true && existing.sample : false,
+        imageFile: input.imageFile !== undefined ? input.imageFile : existing?.imageFile,
         createdAt: existing?.createdAt ?? now,
         updatedAt: now
       })

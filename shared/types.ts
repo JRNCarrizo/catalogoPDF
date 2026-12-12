@@ -13,6 +13,7 @@ export interface Product {
   description: string
   published: boolean
   sample: boolean
+  imageFile: string
   createdAt: string
   updatedAt: string
 }
@@ -36,6 +37,7 @@ export interface PdfOptions {
   onlyPublished: boolean
   onlyInStock: boolean
   includeDescription: boolean
+  includeImages: boolean
   groupByType: boolean
 }
 
@@ -43,6 +45,7 @@ export interface AppState {
   products: Product[]
   settings: Settings
   logoDataUrl: string | null
+  productImages: Record<string, string>
   version: string
   updateUrl: string
   packagedUpdateUrl: string
@@ -63,6 +66,7 @@ export interface BackupFile {
   products: Product[]
   settings: Settings
   logo: { filename: string; dataBase64: string } | null
+  images?: { id: string; dataBase64: string }[] | null
 }
 
 export const WINE_TYPES: { id: WineType; label: string; plural: string }[] = [
@@ -93,6 +97,7 @@ export const DEFAULT_PDF_OPTIONS: PdfOptions = {
   onlyPublished: true,
   onlyInStock: true,
   includeDescription: true,
+  includeImages: true,
   groupByType: true
 }
 
@@ -117,4 +122,6 @@ export type ProductInput = {
   description: string
   published: boolean
   sample?: boolean
+  imageFile?: string
+  imagePngBase64?: string | null
 }

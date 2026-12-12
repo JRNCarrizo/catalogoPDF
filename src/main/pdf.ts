@@ -8,10 +8,7 @@ import { onColor } from '@shared/color'
 
 const require = createRequire(__filename)
 
-const PAGE_W = 595.28
-const PAGE_H = 841.89
-const MARGIN = 40
-const FOOTER_GAP = 48
+export type CatalogLayout = 'a4' | 'mobile'
 
 function fontFile(name: string): string {
   const packageJson = require.resolve('dejavu-fonts-ttf/package.json')
@@ -22,10 +19,6 @@ function fontFile(name: string): string {
   throw new Error(`No se encontró la fuente ${name}`)
 }
 
-function contentWidth(): number {
-  return PAGE_W - MARGIN * 2
-}
-
 function safeText(value: string): string {
   return value.replace(/\s+/g, ' ').trim()
 }
@@ -34,7 +27,9 @@ export function renderCatalog(input: {
   products: Product[]
   settings: Settings
   logoPath?: string | null
+  photoFor?: (product: Product) => string | null
   options: PdfOptions
+  layout?: CatalogLayout
 }): Promise<Buffer> {
   const products = selectProducts(input.products, input.options)
   const settings = input.settings
@@ -42,10 +37,17 @@ export function renderCatalog(input: {
   const accent = settings.accentColor
   const inkOnPrimary = onColor(primary)
   const subOnPrimary = inkOnPrimary === '#FFFFFF' ? '#F4E8DF' : '#4A3B36'
+  const mobile = input.layout === 'mobile'
+  const pageWidth = mobile ? 390 : 595.28
+  const pageHeight = mobile ? 780 : 841.89
+  const margin = mobile ? 20 : 40
+  const footerGap = mobile ? 44 : 48
+  const pageSize = mobile ? ([pageWidth, pageHeight] as [number, number]) : 'A4'
+  const width = () => pageWidth - margin * 2
 
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
-      size: 'A4',
+      size: pageSize,
       margin: 0,
       bufferPages: true,
       info: {
@@ -73,10 +75,10 @@ export function renderCatalog(input: {
       }
 
       const drawMiniHeader = () => {
-        doc.rect(0, 0, PAGE_W, 34).fill(primary)
-        doc.fillColor(inkOnPrimary).font('sans-bold').fontSize(10)
-        doc.text(safeText(settings.businessName), MARGIN, 11, {
-          width: contentWidth(),
+        doc.rect(0, 0, pageWidth, mobile ? 40 : 34).fill(primary)
+        doc.fillColor(inkOnPrimary).font('sans-bold').fontSize(mobile ? 12 : 10)
+        doc.text(safeText(settings.businessName), margin, mobile ? 13 : 11, {
+          width: width(),
           height: 14,
           lineBreak: false,
           ellipsis: true
@@ -85,9 +87,10 @@ export function renderCatalog(input: {
 
       const drawFirstHeader = () => {
         const hasLogo = Boolean(input.logoPath && fs.existsSync(input.logoPath))
-        const textWidth = contentWidth() - (hasLogo ? 84 : 0)
+        const logoBox = mobile ? 52 : 64
+        const textWidth = width() - (hasLogo ? logoBox + 16 : 0)
         const name = safeText(settings.businessName) || 'Vinoteca'
-        const titleSize = name.length > 34 ? 18 : name.length > 24 ? 21 : 26
+        const titleSize = mobile ? (name.length > 22 ? 18 : 22) : name.length > 34 ? 18 : name.length > 24 ? 21 : 26
         const tagline = safeText(settings.tagline)
         const contact = [
           settings.city,
@@ -105,14 +108,14 @@ export function renderCatalog(input: {
         let cursor = 28 + nameHeight
         if (tagline) cursor += 6 + taglineHeight
         if (contact) cursor += 6 + contactHeight
-        const headerHeight = Math.max(cursor + 18, hasLogo ? 112 : 96)
+        const headerHeight = Math.max(cursor + (mobile ? 16 : 18), hasLogo ? (mobile ? 92 : 112) : mobile ? 88 : 96)
 
-        doc.rect(0, 0, PAGE_W, headerHeight).fill(primary)
-        doc.rect(0, headerHeight, PAGE_W, 5).fill(accent)
+        doc.rect(0, 0, pageWidth, headerHeight).fill(primary)
+        doc.rect(0, headerHeight, pageWidth, mobile ? 4 : 5).fill(accent)
 
         if (hasLogo && input.logoPath) {
           try {
-            doc.image(input.logoPath, PAGE_W - MARGIN - 64, 24, { fit: [64, 64] })
+            doc.image(input.logoPath, pageWidth - margin - logoBox, mobile ? 18 : 24, { fit: [logoBox, logoBox] })
           } catch {
             // Un logo dañado no debería impedir el catálogo.
           }
@@ -120,44 +123,51 @@ export function renderCatalog(input: {
 
         let textY = 28
         doc.fillColor(inkOnPrimary).font('serif-bold').fontSize(titleSize)
-        doc.text(name, MARGIN, textY, { width: textWidth })
+        doc.text(name, margin, textY, { width: textWidth })
         textY += nameHeight
         if (tagline) {
           textY += 6
           doc.fillColor(subOnPrimary).font('sans').fontSize(11)
-          doc.text(tagline, MARGIN, textY, { width: textWidth })
+          doc.text(tagline, margin, textY, { width: textWidth })
           textY += taglineHeight
         }
         if (contact) {
           textY += 6
           doc.fillColor(subOnPrimary).font('sans').fontSize(9)
-          doc.text(contact, MARGIN, textY, { width: textWidth })
+          doc.text(contact, margin, textY, { width: textWidth })
         }
 
-        y = headerHeight + 22
+        y = headerHeight + (mobile ? 18 : 22)
         const dateLabel = new Date().toLocaleDateString('es-AR', {
           day: 'numeric',
           month: 'long',
           year: 'numeric'
         })
-        doc.fillColor(primary).font('serif-bold').fontSize(15)
-        doc.text(safeText(settings.catalogTitle) || 'Lista de precios', MARGIN, y, {
-          width: 330,
+        doc.fillColor(primary).font('serif-bold').fontSize(mobile ? 16 : 15)
+        doc.text(safeText(settings.catalogTitle) || 'Lista de precios', margin, y, {
+          width: mobile ? width() : 330,
           height: 20,
           lineBreak: false,
           ellipsis: true
         })
-        doc.fillColor('#7C6E68').font('sans').fontSize(10)
-        doc.text(dateLabel, PAGE_W - MARGIN - 190, y + 3, {
-          width: 190,
-          align: 'right',
-          height: 14,
-          lineBreak: false
-        })
-        y += 26
+        if (mobile) {
+          y += 22
+          doc.fillColor('#7C6E68').font('sans').fontSize(11)
+          doc.text(dateLabel, margin, y, { width: width(), height: 16, lineBreak: false })
+          y += 18
+        } else {
+          doc.fillColor('#7C6E68').font('sans').fontSize(10)
+          doc.text(dateLabel, pageWidth - margin - 190, y + 3, {
+            width: 190,
+            align: 'right',
+            height: 14,
+            lineBreak: false
+          })
+          y += 26
+        }
         doc
-          .moveTo(MARGIN, y)
-          .lineTo(PAGE_W - MARGIN, y)
+          .moveTo(margin, y)
+          .lineTo(pageWidth - margin, y)
           .lineWidth(1.2)
           .strokeColor(accent)
           .stroke()
@@ -165,23 +175,23 @@ export function renderCatalog(input: {
       }
 
       const newPage = () => {
-        doc.addPage({ size: 'A4', margin: 0 })
+        doc.addPage({ size: pageSize, margin: 0 })
         drawMiniHeader()
-        y = 52
+        y = mobile ? 58 : 52
       }
 
       const ensure = (height: number) => {
-        if (y + height > PAGE_H - FOOTER_GAP) newPage()
+        if (y + height > pageHeight - footerGap) newPage()
       }
 
       drawFirstHeader()
 
       if (products.length === 0) {
         doc.fillColor('#7C6E68').font('sans').fontSize(12)
-        doc.text('No hay vinos para mostrar con los filtros elegidos.', MARGIN, y, { width: contentWidth() })
+        doc.text('No hay vinos para mostrar con los filtros elegidos.', margin, y, { width: width() })
       } else {
-        const priceWidth = 120
-        const textWidth = contentWidth() - priceWidth - 12
+        const priceWidth = mobile ? 118 : 120
+        const photoBox = mobile ? 68 : 52
         const groups = groupProducts(products, input.options.groupByType)
 
         groups.forEach((group, groupIndex) => {
@@ -190,11 +200,11 @@ export function renderCatalog(input: {
             ensure(block)
             if (groupIndex > 0) y += 8
             doc.fillColor(primary).font('sans-bold').fontSize(11)
-            doc.text(group.label.toUpperCase(), MARGIN, y, { width: contentWidth() })
+            doc.text(group.label.toUpperCase(), margin, y, { width: width() })
             y += 16
             doc
-              .moveTo(MARGIN, y)
-              .lineTo(MARGIN + 72, y)
+              .moveTo(margin, y)
+              .lineTo(margin + 72, y)
               .lineWidth(1.4)
               .strokeColor(accent)
               .stroke()
@@ -202,44 +212,57 @@ export function renderCatalog(input: {
           }
 
           group.items.forEach((product) => {
+            const photoPath = input.photoFor?.(product) ?? null
+            const hasPhoto = input.options.includeImages !== false && Boolean(photoPath && fs.existsSync(photoPath))
+            const indent = hasPhoto ? photoBox + 10 : 0
+            const textWidth = width() - priceWidth - 12 - indent
             const name = safeText(product.name)
             const meta = productMeta(product)
             const description =
               input.options.includeDescription && product.description ? safeText(product.description) : ''
-            const nameHeight = measure('sans-bold', 12, name, textWidth)
-            const metaHeight = meta ? measure('sans', 9, meta, textWidth) : 0
-            const descriptionHeight = description ? measure('sans-italic', 9, description, textWidth) : 0
-            const rowHeight =
-              nameHeight + (meta ? 3 + metaHeight : 0) + (description ? 4 + descriptionHeight : 0) + 14
+            const nameSize = mobile ? 14 : 12
+            const metaSize = mobile ? 11 : 9
+            const nameHeight = measure('sans-bold', nameSize, name, textWidth)
+            const metaHeight = meta ? measure('sans', metaSize, meta, textWidth) : 0
+            const descriptionHeight = description ? measure('sans-italic', metaSize, description, textWidth) : 0
+            const textHeight = nameHeight + (meta ? 3 + metaHeight : 0) + (description ? 4 + descriptionHeight : 0)
+            const rowHeight = Math.max(textHeight, hasPhoto ? photoBox : 0) + (mobile ? 16 : 14)
 
             ensure(rowHeight)
             const top = y
             const price = formatMoney(product.price, settings.currency)
-            doc.fillColor(primary).font('serif-bold').fontSize(13)
-            doc.text(price, MARGIN + textWidth + 12, top, {
+            if (hasPhoto && photoPath) {
+              try {
+                doc.image(photoPath, margin, top, { fit: [photoBox, photoBox] })
+              } catch {
+                // Una foto dañada no debería impedir el catálogo.
+              }
+            }
+            doc.fillColor(primary).font('serif-bold').fontSize(mobile ? 16 : 13)
+            doc.text(price, margin + indent + textWidth + 12, top, {
               width: priceWidth,
               align: 'right',
               height: 18,
               lineBreak: false
             })
-            doc.fillColor('#241816').font('sans-bold').fontSize(12)
-            doc.text(name, MARGIN, top, { width: textWidth })
+            doc.fillColor('#241816').font('sans-bold').fontSize(nameSize)
+            doc.text(name, margin + indent, top, { width: textWidth })
             let rowY = top + nameHeight
             if (meta) {
               rowY += 3
-              doc.fillColor('#7C6E68').font('sans').fontSize(9)
-              doc.text(meta, MARGIN, rowY, { width: textWidth })
+              doc.fillColor('#7C6E68').font('sans').fontSize(metaSize)
+              doc.text(meta, margin + indent, rowY, { width: textWidth })
               rowY += metaHeight
             }
             if (description) {
               rowY += 4
-              doc.fillColor('#4E433E').font('sans-italic').fontSize(9)
-              doc.text(description, MARGIN, rowY, { width: textWidth })
+              doc.fillColor('#4E433E').font('sans-italic').fontSize(metaSize)
+              doc.text(description, margin + indent, rowY, { width: textWidth })
             }
             y = top + rowHeight
             doc
-              .moveTo(MARGIN, y - 6)
-              .lineTo(PAGE_W - MARGIN, y - 6)
+              .moveTo(margin, y - 6)
+              .lineTo(pageWidth - margin, y - 6)
               .lineWidth(0.4)
               .strokeColor('#E6DCD3')
               .stroke()
@@ -249,7 +272,7 @@ export function renderCatalog(input: {
         ensure(22)
         const countLabel = products.length === 1 ? '1 vino en esta lista' : `${products.length} vinos en esta lista`
         doc.fillColor('#8A7B74').font('sans').fontSize(9)
-        doc.text(countLabel, MARGIN, y, { width: contentWidth(), lineBreak: false, height: 12 })
+        doc.text(countLabel, margin, y, { width: width(), lineBreak: false, height: 12 })
       }
 
       const range = doc.bufferedPageRange()
@@ -258,19 +281,19 @@ export function renderCatalog(input: {
         doc.page.margins.bottom = 0
         doc.save()
         doc
-          .moveTo(MARGIN, PAGE_H - 36)
-          .lineTo(PAGE_W - MARGIN, PAGE_H - 36)
+          .moveTo(margin, pageHeight - 36)
+          .lineTo(pageWidth - margin, pageHeight - 36)
           .lineWidth(0.6)
           .strokeColor('#E4D9CF')
           .stroke()
         doc.fillColor('#8A7B74').font('sans').fontSize(8)
-        doc.text(safeText(settings.businessName), MARGIN, PAGE_H - 26, {
-          width: 340,
+        doc.text(safeText(settings.businessName), margin, pageHeight - 26, {
+          width: width() - 78,
           height: 12,
           lineBreak: false,
           ellipsis: true
         })
-        doc.text(`${index + 1} / ${range.count}`, PAGE_W - MARGIN - 70, PAGE_H - 26, {
+        doc.text(`${index + 1} / ${range.count}`, pageWidth - margin - 70, pageHeight - 26, {
           width: 70,
           align: 'right',
           height: 12,

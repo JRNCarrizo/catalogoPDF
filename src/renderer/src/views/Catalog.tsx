@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PdfOptions, Product } from '@shared/types'
 import { DEFAULT_PDF_OPTIONS } from '@shared/types'
 import { selectProducts } from '@shared/format'
+import { errorMessage } from '../feedback'
 
 const OPTIONS_KEY = 'vinoteca-pdf-options'
 
@@ -9,6 +10,7 @@ interface CatalogProps {
   products: Product[]
   onClearSamples: () => void
   onSaved: (filePath: string) => void
+  onWhatsapp: (opened: 'app' | 'web') => void
   onError: (message: string) => void
 }
 
@@ -21,6 +23,7 @@ function loadOptions(): PdfOptions {
       onlyPublished: parsed.onlyPublished !== false,
       onlyInStock: parsed.onlyInStock !== false,
       includeDescription: parsed.includeDescription !== false,
+      includeImages: parsed.includeImages !== false,
       groupByType: parsed.groupByType !== false
     }
   } catch {
@@ -28,12 +31,13 @@ function loadOptions(): PdfOptions {
   }
 }
 
-export function Catalog({ products, onClearSamples, onSaved, onError }: CatalogProps) {
+export function Catalog({ products, onClearSamples, onSaved, onWhatsapp, onError }: CatalogProps) {
   const [options, setOptions] = useState<PdfOptions>(loadOptions)
   const [previewUrl, setPreviewUrl] = useState('')
   const [pdfBase64, setPdfBase64] = useState('')
   const [rendering, setRendering] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const samples = products.some((product) => product.sample)
   const included = useMemo(() => selectProducts(products, options).length, [products, options])
   const onErrorRef = useRef(onError)
@@ -94,6 +98,18 @@ export function Catalog({ products, onClearSamples, onSaved, onError }: CatalogP
     }
   }
 
+  async function share() {
+    setSharing(true)
+    try {
+      const result = await window.vinoteca.sharePdfWhatsapp(options)
+      onWhatsapp(result.opened)
+    } catch (error) {
+      onError(errorMessage(error))
+    } finally {
+      setSharing(false)
+    }
+  }
+
   function toggle(key: keyof PdfOptions) {
     setOptions((current) => ({ ...current, [key]: !current[key] }))
   }
@@ -105,12 +121,17 @@ export function Catalog({ products, onClearSamples, onSaved, onError }: CatalogP
           <p className="eyebrow">Catálogo</p>
           <h1>Lista para compartir</h1>
           <p className="lede">
-            El PDF lleva el nombre, los colores y el contacto de Ajustes. Después lo podés mandar por WhatsApp.
+            El PDF lleva el nombre, los colores y el contacto de Ajustes. Por WhatsApp se manda en hoja de celular. Guardar PDF deja la hoja A4.
           </p>
         </div>
-        <button type="button" className="btn btn-primary" disabled={!pdfBase64 || saving || rendering} onClick={() => void save()}>
-          {saving ? 'Guardando…' : 'Guardar PDF'}
-        </button>
+        <div className="row-actions">
+          <button type="button" className="btn btn-ghost" disabled={!pdfBase64 || saving || sharing || rendering} onClick={() => void save()}>
+            {saving ? 'Guardando…' : 'Guardar PDF'}
+          </button>
+          <button type="button" className="btn btn-primary" disabled={saving || sharing} onClick={() => void share()}>
+            {sharing ? 'Abriendo WhatsApp…' : 'Enviar por WhatsApp'}
+          </button>
+        </div>
       </header>
 
       {samples && (
@@ -145,10 +166,16 @@ export function Catalog({ products, onClearSamples, onSaved, onError }: CatalogP
             <span>Incluir la descripción</span>
           </label>
           <label className="check">
+            <input type="checkbox" checked={options.includeImages} onChange={() => toggle('includeImages')} />
+            <span>Incluir la foto</span>
+          </label>
+          <label className="check">
             <input type="checkbox" checked={options.groupByType} onChange={() => toggle('groupByType')} />
             <span>Agrupar por tipo</span>
           </label>
-          <p className="hint">Al guardar se abre la carpeta, así lo encontrás para enviarlo.</p>
+          <p className="hint">
+            El archivo de WhatsApp es angosto, para leerlo en el celular. En el chat, pegalo con Ctrl+V.
+          </p>
         </section>
 
         <section className="preview-frame">

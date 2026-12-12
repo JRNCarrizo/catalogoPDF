@@ -2,13 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Settings, UpdateCheckResult } from '@shared/types'
 import { COLOR_PRESETS } from '@shared/types'
 import { onColor } from '@shared/color'
-import { isHttpUrl } from '@shared/format'
 
 interface SettingsViewProps {
   settings: Settings
   logoDataUrl: string | null
   version: string
-  activeUpdateUrl: string
   onPreview: (colors: { primaryColor: string; accentColor: string } | null) => void
   onSave: (settings: Settings) => Promise<void>
   onPickLogo: () => Promise<void>
@@ -22,7 +20,6 @@ export function SettingsView({
   settings,
   logoDataUrl,
   version,
-  activeUpdateUrl,
   onPreview,
   onSave,
   onPickLogo,
@@ -61,10 +58,6 @@ export function SettingsView({
 
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (draft.updateManifestUrl.trim() && !isHttpUrl(draft.updateManifestUrl)) {
-      setCheckText('La dirección de actualizaciones tiene que empezar con http:// o https://')
-      return
-    }
     setBusy(true)
     try {
       await onSave(draft)
@@ -166,7 +159,9 @@ export function SettingsView({
                 </button>
               )}
             </div>
-            <p className="hint">PNG o JPG, menos de 2 MB. Se ve en el programa y en el encabezado del PDF.</p>
+            <p className="hint">
+              Opcional. PNG o JPG, menos de 2 MB. Si tiene fondo blanco, se quita el blanco del borde.
+            </p>
           </div>
         </div>
       </section>
@@ -268,19 +263,8 @@ export function SettingsView({
       <section className="panel">
         <h2>Actualizaciones</h2>
         <p className="muted">Versión instalada: {version}</p>
-        <label className="field">
-          <span>Dirección del archivo de actualizaciones</span>
-          <input
-            value={draft.updateManifestUrl}
-            onChange={(event) => setDraft({ ...draft, updateManifestUrl: event.target.value })}
-            placeholder="https://api.github.com/repos/JRNCarrizo/catalogoPDF/releases/latest"
-            spellCheck={false}
-          />
-        </label>
         <p className="hint">
-          {activeUpdateUrl
-            ? `Ahora se busca en ${activeUpdateUrl}`
-            : 'Sin una dirección, esta PC no puede buscar versiones nuevas.'}
+          Se buscan solas en los releases del repositorio. No hace falta pegar ninguna dirección.
         </p>
         <div className="row-actions">
           <button type="button" className="btn btn-ghost" disabled={checking} onClick={() => void check()}>
@@ -309,7 +293,7 @@ export function SettingsView({
       <section className="panel">
         <h2>Respaldo</h2>
         <p className="muted">
-          El respaldo guarda los vinos, la marca y el logo. Sirve si cambiás de computadora. Una actualización no borra
+          El respaldo guarda los vinos, las fotos, la marca y el logo. Sirve si cambiás de computadora. Una actualización no borra
           el stock.
         </p>
         <div className="row-actions">

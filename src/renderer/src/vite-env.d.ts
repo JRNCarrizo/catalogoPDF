@@ -11,8 +11,10 @@ export interface VinotecaApi {
   setTitle: (title: string) => Promise<void>
   pickLogo: () => Promise<AppState>
   clearLogo: () => Promise<AppState>
+  prepareImage: () => Promise<{ pngBase64: string } | null>
   renderPdf: (options: PdfOptions) => Promise<string>
   savePdf: (base64: string) => Promise<{ saved: boolean; filePath: string }>
+  sharePdfWhatsapp: (options: PdfOptions) => Promise<{ opened: 'app' | 'web' }>
   exportBackup: () => Promise<{ saved: boolean; filePath?: string }>
   importBackup: () => Promise<AppState>
   checkUpdate: () => Promise<UpdateCheckResult>

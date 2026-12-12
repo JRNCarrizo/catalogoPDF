@@ -9,6 +9,12 @@ import { Home } from './views/Home'
 import { SettingsView } from './views/Settings'
 import { Stock } from './views/Stock'
 
+function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  return Boolean(target.closest('input, textarea, select'))
+}
+
 type View = 'home' | 'stock' | 'catalog' | 'settings'
 type Notice = { text: string; tone: 'ok' | 'bad' } | null
 
@@ -31,7 +37,14 @@ export function App() {
   const [update, setUpdate] = useState<UpdateCheckResult | null>(null)
   const [phase, setPhase] = useState<'idle' | 'downloading' | 'ready'>('idle')
   const [progress, setProgress] = useState(0)
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('vinoteca-sidebar') === '1')
+  const [menuIndex, setMenuIndex] = useState(0)
   const checked = useRef(false)
+  const navRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const menuIndexRef = useRef(0)
+  const viewRef = useRef(view)
+  menuIndexRef.current = menuIndex
+  viewRef.current = view
 
   const notify = useCallback((text: string, tone: 'ok' | 'bad' = 'ok') => {
     setNotice({ text, tone })
@@ -66,6 +79,62 @@ export function App() {
       if (result.available) setUpdate(result)
     })
   }, [state])
+
+  useEffect(() => {
+    localStorage.setItem('vinoteca-sidebar', collapsed ? '1' : '0')
+  }, [collapsed])
+
+  useEffect(() => {
+    const index = NAV.findIndex((item) => item.id === view)
+    if (index >= 0) setMenuIndex(index)
+  }, [view])
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (confirmSamples || confirmImport) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      if (event.key === 'Escape') {
+        if (document.querySelector('.dialog, .drawer')) return
+        event.preventDefault()
+        const index = NAV.findIndex((item) => item.id === viewRef.current)
+        if (index < 0) return
+        menuIndexRef.current = index
+        setMenuIndex(index)
+        navRefs.current[index]?.focus({ focusVisible: true } as FocusOptions)
+        return
+      }
+      if (isTyping(event.target)) return
+      if (target?.closest('.dialog, .drawer')) return
+
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        setCollapsed(true)
+        return
+      }
+      if (event.key === 'ArrowRight') {
+        event.preventDefault()
+        setCollapsed(false)
+        return
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        const delta = event.key === 'ArrowDown' ? 1 : -1
+        const next = (menuIndexRef.current + delta + NAV.length) % NAV.length
+        menuIndexRef.current = next
+        setMenuIndex(next)
+        navRefs.current[next]?.focus()
+        return
+      }
+      if (event.key === 'Enter') {
+        if (target?.closest('main')) return
+        event.preventDefault()
+        setView(NAV[menuIndexRef.current].id)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [confirmImport, confirmSamples])
 
   const finishCreating = useCallback(() => setCreating(false), [])
   const previewColors = useCallback((colors: { primaryColor: string; accentColor: string } | null) => {
@@ -188,29 +257,37 @@ export function App() {
   const samples = state.products.some((product) => product.sample)
 
   return (
-    <div className="app">
-      <aside className="sidebar">
+    <div className={collapsed ? 'app is-collapsed' : 'app'}>
+      <aside className="sidebar" aria-label="Menú" aria-expanded={!collapsed}>
         <div className="brand">
           {state.logoDataUrl ? <img src={state.logoDataUrl} alt="" /> : <span className="brand-mark">V</span>}
-          <div>
+          <div className="brand-copy">
             <strong>{state.settings.businessName}</strong>
             <small>Vinoteca</small>
           </div>
         </div>
-        <nav>
-          {NAV.map((item) => (
+        <nav aria-label="Secciones">
+          {NAV.map((item, index) => (
             <button
               key={item.id}
+              ref={(node) => {
+                navRefs.current[index] = node
+              }}
               type="button"
               className={view === item.id ? 'nav-btn active' : 'nav-btn'}
-              onClick={() => setView(item.id)}
+              aria-current={view === item.id ? 'page' : undefined}
+              title={item.label}
+              onClick={() => {
+                setMenuIndex(index)
+                setView(item.id)
+              }}
             >
               <Icon name={item.icon} />
-              {item.label}
+              <span className="nav-label">{item.label}</span>
             </button>
           ))}
         </nav>
-        <footer>
+        <footer className="sidebar-foot">
           <span>{state.products.length} vinos</span>
           <span>Versión {state.version}</span>
         </footer>
@@ -255,6 +332,7 @@ export function App() {
         {view === 'stock' && (
           <Stock
             products={state.products}
+            images={state.productImages}
             currency={state.settings.currency}
             creating={creating}
             onCreatingHandled={finishCreating}
@@ -268,6 +346,13 @@ export function App() {
             products={state.products}
             onClearSamples={() => samples && setConfirmSamples(true)}
             onSaved={() => notify('Catálogo guardado. Se abrió la carpeta para que lo puedas enviar.')}
+            onWhatsapp={(opened) =>
+              notify(
+                opened === 'app'
+                  ? 'WhatsApp abierto. Elegí el chat y pegá el PDF con Ctrl+V.'
+                  : 'Se abrió WhatsApp Web. Elegí el chat y pegá el PDF con Ctrl+V.'
+              )
+            }
             onError={report}
           />
         )}
@@ -276,7 +361,6 @@ export function App() {
             settings={state.settings}
             logoDataUrl={state.logoDataUrl}
             version={state.version}
-            activeUpdateUrl={state.updateUrl}
             onPreview={previewColors}
             onSave={saveSettings}
             onPickLogo={pickLogo}

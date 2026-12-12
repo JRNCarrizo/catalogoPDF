@@ -11,7 +11,7 @@
     "dist": "tsx scripts/make-icon.ts && electron-vite build && electron-builder --win",
     "preview": "electron-vite preview",
     "icon": "tsx scripts/make-icon.ts",
-    "test": "tsx scripts/test-core.ts",
+    "test": "tsx --tsconfig tsconfig.node.json scripts/test-core.ts",
     "manifest": "tsx scripts/write-manifest.ts"
   },
   "dependencies": {

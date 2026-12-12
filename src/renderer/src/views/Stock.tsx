@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { Product, WineType } from '@shared/types'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react'
+import type { Product, ProductInput, WineType } from '@shared/types'
 import { WINE_TYPES } from '@shared/types'
 import { formatMoney, wineLabel } from '@shared/format'
 import { Dialog } from '../components/Dialog'
@@ -7,23 +7,11 @@ import { errorMessage } from '../feedback'
 
 interface StockProps {
   products: Product[]
+  images: Record<string, string>
   currency: string
   creating: boolean
   onCreatingHandled: () => void
-  onSave: (input: {
-    id?: string
-    name: string
-    winery: string
-    varietal: string
-    type: WineType
-    vintage: string
-    volumeMl: number
-    price: number
-    stock: number
-    description: string
-    published: boolean
-    sample: boolean
-  }) => Promise<void>
+  onSave: (input: ProductInput) => Promise<void>
   onDelete: (id: string) => Promise<void>
   onError: (message: string) => void
 }
@@ -41,6 +29,9 @@ interface Draft {
   description: string
   published: boolean
   sample: boolean
+  imageMode: 'keep' | 'replace' | 'clear'
+  imagePngBase64: string
+  imagePreview: string
 }
 
 const EMPTY: Draft = {
@@ -55,10 +46,13 @@ const EMPTY: Draft = {
   stock: '0',
   description: '',
   published: true,
-  sample: false
+  sample: false,
+  imageMode: 'keep',
+  imagePngBase64: '',
+  imagePreview: ''
 }
 
-function toDraft(product: Product): Draft {
+function toDraft(product: Product, images: Record<string, string>): Draft {
   return {
     id: product.id,
     name: product.name,
@@ -71,7 +65,10 @@ function toDraft(product: Product): Draft {
     stock: String(product.stock),
     description: product.description,
     published: product.published,
-    sample: product.sample
+    sample: product.sample,
+    imageMode: 'keep',
+    imagePngBase64: '',
+    imagePreview: images[product.id] ?? ''
   }
 }
 
@@ -83,7 +80,33 @@ function parseLooseNumber(value: string): number {
   return Number(raw)
 }
 
-export function Stock({ products, currency, creating, onCreatingHandled, onSave, onDelete, onError }: StockProps) {
+function focusInput(ref: RefObject<HTMLInputElement | null>) {
+  requestAnimationFrame(() => {
+    ref.current?.focus()
+    ref.current?.select()
+  })
+}
+
+function onFormEnter(event: ReactKeyboardEvent<HTMLFormElement>, onLast: () => void) {
+  if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+  const current = event.target
+  if (!(current instanceof HTMLElement) || current.closest('button')) return
+  const fields = [...event.currentTarget.querySelectorAll<HTMLElement>('input, select, textarea')].filter(
+    (field) => !field.hasAttribute('disabled')
+  )
+  const index = fields.indexOf(current)
+  if (index < 0) return
+  event.preventDefault()
+  const next = fields[index + 1]
+  if (!next) {
+    onLast()
+    return
+  }
+  next.focus()
+  if (next instanceof HTMLInputElement && next.type !== 'checkbox') next.select()
+}
+
+export function Stock({ products, images, currency, creating, onCreatingHandled, onSave, onDelete, onError }: StockProps) {
   const [query, setQuery] = useState('')
   const [type, setType] = useState<WineType | 'todos'>('todos')
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -91,6 +114,15 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
   const [pendingDelete, setPendingDelete] = useState<Product | null>(null)
   const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
+  const volumeRef = useRef<HTMLInputElement>(null)
+  const priceRef = useRef<HTMLInputElement>(null)
+  const stockRef = useRef<HTMLInputElement>(null)
+  const draftRef = useRef<Draft | null>(null)
+  const saving = useRef(false)
+  draftRef.current = draft
+  const drawerOpen = draft !== null
 
   useEffect(() => {
     if (!creating) return
@@ -98,6 +130,11 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
     setFormError('')
     onCreatingHandled()
   }, [creating, onCreatingHandled])
+
+  useLayoutEffect(() => {
+    if (draftRef.current) nameRef.current?.focus()
+    else searchRef.current?.focus()
+  }, [drawerOpen])
 
   useEffect(() => {
     if (!draft) return
@@ -122,26 +159,37 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
       .sort((a, b) => a.name.localeCompare(b.name, 'es', { sensitivity: 'base' }))
   }, [products, query, type])
 
+  function openCreate() {
+    setDraft({ ...EMPTY })
+    setFormError('')
+  }
+
   async function commit(next: Draft) {
+    if (saving.current) return
     const price = parseLooseNumber(next.price)
     const stock = Number(next.stock.trim())
     const volumeMl = Number(next.volumeMl.trim().replace(',', '.'))
     if (!next.name.trim()) {
       setFormError('El vino necesita un nombre.')
+      focusInput(nameRef)
       return
     }
     if (!Number.isFinite(price) || price < 0) {
       setFormError('Revisá el precio. Podés escribir 8500 o 8.500.')
+      focusInput(priceRef)
       return
     }
     if (!Number.isInteger(stock) || stock < 0) {
       setFormError('El stock tiene que ser un número entero, cero o más.')
+      focusInput(stockRef)
       return
     }
     if (!Number.isFinite(volumeMl) || volumeMl <= 0) {
       setFormError('Revisá el volumen en mililitros. Una botella común es 750.')
+      focusInput(volumeRef)
       return
     }
+    saving.current = true
     setBusy(true)
     setFormError('')
     try {
@@ -157,13 +205,35 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
         stock,
         description: next.description,
         published: next.published,
-        sample: false
+        sample: false,
+        imagePngBase64: next.imageMode === 'replace' ? next.imagePngBase64 : next.imageMode === 'clear' ? null : undefined
       })
       setDraft(null)
     } catch (error) {
       setFormError(errorMessage(error))
     } finally {
+      saving.current = false
       setBusy(false)
+    }
+  }
+
+  async function pickPhoto() {
+    if (!draft) return
+    try {
+      const result = await window.vinoteca.prepareImage()
+      if (!result) return
+      setDraft((current) =>
+        current
+          ? {
+              ...current,
+              imageMode: 'replace',
+              imagePngBase64: result.pngBase64,
+              imagePreview: `data:image/png;base64,${result.pngBase64}`
+            }
+          : current
+      )
+    } catch (error) {
+      onError(errorMessage(error))
     }
   }
 
@@ -184,24 +254,23 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
           <h1>Vinos</h1>
           <p className="lede">Lo que cargás acá es lo que puede salir en el PDF, con el precio de cada uno.</p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            setDraft({ ...EMPTY })
-            setFormError('')
-          }}
-        >
+        <button type="button" className="btn btn-primary" onClick={openCreate}>
           Agregar vino
         </button>
       </header>
 
       <div className="toolbar">
         <input
+          ref={searchRef}
           type="search"
           placeholder="Buscar por nombre, bodega o varietal"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            openCreate()
+          }}
           aria-label="Buscar vinos"
         />
         <select
@@ -245,10 +314,13 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
               {visible.map((product) => (
                 <tr key={product.id} className={product.stock === 0 ? 'dim' : ''}>
                   <td>
-                    <button type="button" className="linkish" onClick={() => setDraft(toDraft(product))}>
+                    <div className="wine-cell">
+                    {images[product.id] && <img className="wine-thumb" src={images[product.id]} alt="" />}
+                    <button type="button" className="linkish" onClick={() => setDraft(toDraft(product, images))}>
                       <strong>{product.name}</strong>
                       <span>{[product.winery, product.varietal].filter(Boolean).join(' · ') || 'Sin bodega'}</span>
                     </button>
+                    </div>
                   </td>
                   <td>{wineLabel(product.type)}</td>
                   <td>{product.vintage || '—'}</td>
@@ -311,7 +383,7 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
                     </button>
                   </td>
                   <td className="actions">
-                    <button type="button" className="btn btn-text" onClick={() => setDraft(toDraft(product))}>
+                    <button type="button" className="btn btn-text" onClick={() => setDraft(toDraft(product, images))}>
                       Editar
                     </button>
                     <button type="button" className="btn btn-text danger" onClick={() => setPendingDelete(product)}>
@@ -331,6 +403,7 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
             className="drawer"
             autoComplete="off"
             onMouseDown={(event) => event.stopPropagation()}
+            onKeyDown={(event) => onFormEnter(event, () => void commit(draft))}
             onSubmit={(event) => {
               event.preventDefault()
               void commit(draft)
@@ -346,7 +419,7 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
               <label className="field wide">
                 <span>Nombre</span>
                 <input
-                  autoFocus
+                  ref={nameRef}
                   value={draft.name}
                   onChange={(event) => setDraft({ ...draft, name: event.target.value })}
                   placeholder="Malbec Reserva"
@@ -392,6 +465,7 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
               <label className="field">
                 <span>Volumen (ml)</span>
                 <input
+                  ref={volumeRef}
                   inputMode="numeric"
                   value={draft.volumeMl}
                   onChange={(event) => setDraft({ ...draft, volumeMl: event.target.value })}
@@ -400,6 +474,7 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
               <label className="field">
                 <span>Precio</span>
                 <input
+                  ref={priceRef}
                   inputMode="decimal"
                   value={draft.price}
                   onChange={(event) => setDraft({ ...draft, price: event.target.value })}
@@ -409,6 +484,7 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
               <label className="field">
                 <span>Stock</span>
                 <input
+                  ref={stockRef}
                   inputMode="numeric"
                   value={draft.stock}
                   onChange={(event) => setDraft({ ...draft, stock: event.target.value })}
@@ -422,6 +498,33 @@ export function Stock({ products, currency, creating, onCreatingHandled, onSave,
                   placeholder="Sale en el PDF si la dejás activada al exportar."
                 />
               </label>
+              <div className="field wide">
+                <span>Foto</span>
+                <div className="photo-row">
+                  <div className={draft.imagePreview ? 'photo-preview' : 'photo-preview empty'}>
+                    {draft.imagePreview ? <img src={draft.imagePreview} alt="" /> : <span>Sin foto</span>}
+                  </div>
+                  <div>
+                    <div className="row-actions">
+                      <button type="button" className="btn btn-ghost" onClick={() => void pickPhoto()}>
+                        Elegir foto
+                      </button>
+                      {draft.imagePreview && (
+                        <button
+                          type="button"
+                          className="btn btn-text"
+                          onClick={() => setDraft({ ...draft, imageMode: 'clear', imagePngBase64: '', imagePreview: '' })}
+                        >
+                          Quitar foto
+                        </button>
+                      )}
+                    </div>
+                    <p className="hint">
+                      Opcional. Si la botella está sobre fondo blanco, se quita ese blanco y la etiqueta queda.
+                    </p>
+                  </div>
+                </div>
+              </div>
               <label className="check wide">
                 <input
                   type="checkbox"

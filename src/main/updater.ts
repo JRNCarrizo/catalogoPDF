@@ -28,9 +28,7 @@ export function readPackagedUpdateUrl(): string {
   return ''
 }
 
-export function resolveUpdateUrl(settingsUrl: string): string {
-  const override = settingsUrl.trim()
-  if (override) return override
+export function resolveUpdateUrl(): string {
   return readPackagedUpdateUrl()
 }
 
@@ -76,14 +74,14 @@ async function fetchManifest(url: string): Promise<{ version: string; url: strin
   return parseUpdateFeed(await response.json())
 }
 
-export async function checkForUpdate(settingsUrl: string): Promise<UpdateCheckResult> {
+export async function checkForUpdate(): Promise<UpdateCheckResult> {
   const current = currentVersion()
-  const manifestUrl = resolveUpdateUrl(settingsUrl)
+  const manifestUrl = resolveUpdateUrl()
   if (!manifestUrl) {
     return {
       available: false,
       current,
-      error: 'Todavía no hay una dirección de actualizaciones.'
+      error: 'No se encontró la conexión con el repositorio de actualizaciones.'
     }
   }
   try {
@@ -173,8 +171,8 @@ function assertWindowsInstaller(file: string) {
   }
 }
 
-export async function downloadUpdate(settingsUrl: string, onProgress: (percent: number) => void): Promise<string> {
-  const found = await checkForUpdate(settingsUrl)
+export async function downloadUpdate(onProgress: (percent: number) => void): Promise<string> {
+  const found = await checkForUpdate()
   if (!found.available || !found.url || !found.latest) {
     throw new Error(found.error || 'No hay una actualización para descargar.')
   }
