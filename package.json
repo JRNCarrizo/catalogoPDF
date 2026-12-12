@@ -1,0 +1,38 @@
+{
+  "name": "vinoteca",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Stock de vinos y catálogo en PDF, para instalar en cada PC.",
+  "author": "Vinoteca",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "dist": "tsx scripts/make-icon.ts && electron-vite build && electron-builder --win",
+    "preview": "electron-vite preview",
+    "icon": "tsx scripts/make-icon.ts",
+    "test": "tsx scripts/test-core.ts",
+    "manifest": "tsx scripts/write-manifest.ts"
+  },
+  "dependencies": {
+    "@fontsource/fraunces": "^5.2.9",
+    "@fontsource/outfit": "^5.2.8",
+    "dejavu-fonts-ttf": "^2.37.3",
+    "pdfkit": "^0.17.2"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "^0.17.4",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.2",
+    "electron": "^39.2.7",
+    "electron-builder": "^26.0.12",
+    "electron-vite": "^5.0.0",
+    "png-to-ico": "^2.1.8",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0"
+  }
+}

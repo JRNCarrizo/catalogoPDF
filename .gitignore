@@ -1,0 +1,12 @@
+node_modules
+out
+release
+dist
+*.tsbuildinfo
+*.js
+*.d.ts
+!src/renderer/src/vite-env.d.ts
+*.log
+scripts/.tmp
+.DS_Store
+Thumbs.db

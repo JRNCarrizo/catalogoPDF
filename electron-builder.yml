@@ -1,0 +1,40 @@
+appId: com.catalogopdf.vinoteca
+productName: Vinoteca
+copyright: Copyright © 2026
+npmRebuild: false
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+  - update.config.json
+extraResources:
+  - from: update.config.json
+    to: update.config.json
+asarUnpack:
+  - "**/node_modules/pdfkit/**"
+  - "**/node_modules/fontkit/**"
+  - "**/node_modules/linebreak/**"
+  - "**/node_modules/png-js/**"
+  - "**/node_modules/dejavu-fonts-ttf/**"
+win:
+  target:
+    - nsis
+  icon: build/icon.ico
+  artifactName: Vinoteca-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Vinoteca
+  uninstallDisplayName: Vinoteca
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  displayLanguageSelector: false
+  installerLanguages:
+    - es_ES
